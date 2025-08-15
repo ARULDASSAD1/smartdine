@@ -11,10 +11,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import type { Table, OrderItem } from '@/lib/types';
-import { Clock, Users, UtensilsCrossed, CircleUserRound } from 'lucide-react';
+import { Clock, Users, UtensilsCrossed, CircleUserRound, QrCode } from 'lucide-react';
 import { ReservationForm } from './reservation-form';
 import { OrderForm } from './order-form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import Image from 'next/image';
+import { useState, useEffect } from 'react';
 
 interface TableDetailsDialogProps {
   table: Table | null;
@@ -23,6 +25,15 @@ interface TableDetailsDialogProps {
 }
 
 export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetailsDialogProps) {
+  const [qrCodeUrl, setQrCodeUrl] = useState('');
+
+  useEffect(() => {
+    if (table) {
+      const url = `${window.location.origin}/menu/${table.id}`;
+      setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(url)}`);
+    }
+  }, [table]);
+
   if (!table) return null;
 
   const handleOrderStatusChange = (orderId: string, status: OrderItem['status']) => {
@@ -52,7 +63,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
           )}
 
           <Separator />
-
+          
           <div>
             <h3 className="font-semibold mb-2 flex items-center gap-2"><UtensilsCrossed className="w-5 h-5"/> Orders</h3>
             {table.orders.length > 0 ? (
@@ -84,6 +95,26 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
                 <OrderForm table={table} onUpdateTable={onUpdateTable} />
               </div>
             )}
+          </div>
+          
+          <Separator />
+
+          <div>
+              <h3 className="font-semibold mb-2 flex items-center gap-2"><QrCode className="w-5 h-5"/> Customer QR Code</h3>
+              <div className="flex items-center justify-center p-4 bg-secondary/50 rounded-lg">
+                {qrCodeUrl && (
+                    <Image
+                        src={qrCodeUrl}
+                        alt={`QR Code for Table ${table.id}`}
+                        width={150}
+                        height={150}
+                        data-ai-hint="qr code"
+                    />
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground text-center mt-2">
+                Customers can scan this code to view the menu and order.
+              </p>
           </div>
         </div>
 
