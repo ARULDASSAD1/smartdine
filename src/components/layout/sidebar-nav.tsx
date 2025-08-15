@@ -25,7 +25,7 @@ export function SidebarNav() {
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-2">
           <Utensils className="w-8 h-8 text-accent" />
-          <h1 className="text-xl font-semibold text-white">TableMaster</h1>
+          <h1 className="text-xl font-semibold text-white">Smart Dine</h1>
         </div>
       </SidebarHeader>
       <SidebarMenu>

@@ -5,8 +5,8 @@ import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'TableMaster',
-  description: 'A sleek restaurant operations app for managing table statuses and orders.',
+  title: 'Smart Dine',
+  description: 'AI-Powered Restaurant Table & Order Management.',
 };
 
 export default function RootLayout({
