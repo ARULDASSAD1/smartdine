@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Loader2, Sparkles, MessageSquareQuestion } from 'lucide-react';
+import { Loader2, Sparkles, MessageCircleQuestion } from 'lucide-react';
 
 export function AnalyticsAgent() {
   const [query, setQuery] = useState('');
@@ -84,7 +84,7 @@ export function AnalyticsAgent() {
           ) : (
             !loading && (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-8 bg-secondary rounded-md">
-                <MessageSquareQuestion className="w-12 h-12 mb-4" />
+                <MessageCircleQuestion className="w-12 h-12 mb-4" />
                 <p>Your analytics results will appear here.</p>
               </div>
             )
