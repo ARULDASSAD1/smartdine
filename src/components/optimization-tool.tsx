@@ -191,7 +191,7 @@ export function OptimizationTool() {
               <div>
                 <Label>Suggested Arrangements</Label>
                 <pre className="text-sm p-3 bg-secondary rounded-md mt-2 overflow-x-auto">
-                  <code>{JSON.stringify(JSON.parse(result.suggestedArrangements), null, 2)}</code>
+                  <code>{JSON.stringify(result.suggestedArrangements, null, 2)}</code>
                 </pre>
               </div>
             </div>

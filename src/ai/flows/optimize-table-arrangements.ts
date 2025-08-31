@@ -29,11 +29,17 @@ export type OptimizeTableArrangementsInput = z.infer<
   typeof OptimizeTableArrangementsInputSchema
 >;
 
+const SuggestedArrangementSchema = z.object({
+    tableId: z.union([z.number(), z.string()]).describe("The ID of the table or a description of a combined table (e.g., '6+7')."),
+    reservationId: z.string().optional().describe("The ID of the reservation assigned to this table."),
+    customerName: z.string().describe("The name of the customer for the reservation."),
+    partySize: z.number().describe("The size of the party."),
+});
+
 const OptimizeTableArrangementsOutputSchema = z.object({
-  suggestedArrangements: z
-    .string()
+  suggestedArrangements: z.array(SuggestedArrangementSchema)
     .describe(
-      'A JSON string containing the suggested table arrangements, including table combinations and seating assignments.'
+      'An array of suggested table arrangements, including table combinations and seating assignments.'
     ),
   occupancyScore: z
     .number()
@@ -69,7 +75,7 @@ const prompt = ai.definePrompt({
 
   Consider factors such as table sizes, arrival times, peak hours, and customer preferences.
 
-  Provide the suggested table arrangements as a JSON string, along with an occupancy score and a rationale for your suggestions.
+  Provide the suggested table arrangements as a JSON array of objects, along with an occupancy score and a rationale for your suggestions.
 
   Ensure that the suggested arrangements are practical and can be easily implemented by the restaurant staff.
 `,
