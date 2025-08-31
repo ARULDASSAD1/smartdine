@@ -13,11 +13,12 @@ import { Separator } from '@/components/ui/separator';
 import type { Table, OrderItem } from '@/lib/types';
 import { Clock, Users, UtensilsCrossed, CircleUserRound, QrCode } from 'lucide-react';
 import { ReservationForm } from './reservation-form';
-import { OrderForm } from './order-form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 interface TableDetailsDialogProps {
   table: Table | null;
@@ -37,12 +38,37 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
 
   if (!table) return null;
 
-  const handleOrderStatusChange = (orderId: string, status: OrderItem['status']) => {
+  const handleOrderStatusChange = async (orderId: string, status: OrderItem['status']) => {
+    if (!table) return;
     const updatedOrders = table.orders.map(order => 
       order.id === orderId ? { ...order, status } : order
     );
+    
+    const tableRef = doc(db, 'tables', table.id.toString());
+    await updateDoc(tableRef, { orders: updatedOrders });
+    
     onUpdateTable({ ...table, orders: updatedOrders });
   };
+  
+  const handleSeatCustomer = async () => {
+    if (!table || !table.reservation) return;
+    const tableRef = doc(db, 'tables', table.id.toString());
+    await updateDoc(tableRef, { status: 'Occupied' });
+    onUpdateTable({ ...table, status: 'Occupied' });
+  }
+  
+  const handleClearTable = async () => {
+     if (!table) return;
+     const tableRef = doc(db, 'tables', table.id.toString());
+     await updateDoc(tableRef, {
+        status: 'Available',
+        reservation: null,
+        orders: []
+     });
+     onUpdateTable({ ...table, status: 'Available', reservation: undefined, orders: []});
+     onClose(); // Close dialog after clearing
+  }
+
 
   return (
     <Dialog open={!!table} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -53,14 +79,19 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
         </DialogHeader>
         <ScrollArea className="max-h-[70vh] pr-6">
           <div className="space-y-4 py-4">
-            {table.reservation ? (
+            {table.status === 'Available' && !table.reservation && (
+                <ReservationForm table={table} onUpdateTable={onUpdateTable} />
+            )}
+
+            {table.reservation && (
               <div className="p-4 rounded-lg bg-secondary/50">
                 <h3 className="font-semibold mb-2 flex items-center gap-2"><CircleUserRound className="w-5 h-5" /> Reservation Details</h3>
                 <p className="flex items-center gap-2"><Users className="w-4 h-4 text-muted-foreground"/> {table.reservation.customerName} - Party of {table.reservation.partySize}</p>
                 <p className="flex items-center gap-2"><Clock className="w-4 h-4 text-muted-foreground"/> Scheduled for {table.reservation.time}</p>
+                 {table.status === 'Reserved' && (
+                    <Button className="mt-4" onClick={handleSeatCustomer}>Seat Customer</Button>
+                )}
               </div>
-            ) : (
-              <ReservationForm table={table} onUpdateTable={onUpdateTable} />
             )}
 
             <Separator />
@@ -72,7 +103,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
                   {table.orders.map((order) => (
                     <li key={order.id} className="flex items-center justify-between p-2 rounded-md bg-secondary/50">
                       <div>
-                        <span className="font-medium">{order.name}</span> (x{order.quantity})
+                        <span className="font-medium">{order.name}</span> (x{order.quantity}) - ${order.price.toFixed(2)}
                       </div>
                       <Select value={order.status} onValueChange={(value) => handleOrderStatusChange(order.id, value as OrderItem['status'])}>
                           <SelectTrigger className="w-[180px]">
@@ -89,12 +120,6 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
                 </ul>
               ) : (
                 <p className="text-muted-foreground text-sm">No orders placed yet.</p>
-              )}
-              
-              {table.status === 'Occupied' && (
-                <div className="mt-4">
-                  <OrderForm table={table} onUpdateTable={onUpdateTable} />
-                </div>
               )}
             </div>
             
@@ -119,7 +144,10 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
             </div>
           </div>
         </ScrollArea>
-        <DialogFooter className="pt-4 border-t">
+        <DialogFooter className="pt-4 border-t justify-between">
+           {table.status !== 'Available' && (
+             <Button variant="destructive" onClick={handleClearTable}>Clear and Vacate Table</Button>
+           )}
           <Button variant="outline" onClick={onClose}>Close</Button>
         </DialogFooter>
       </DialogContent>

@@ -15,6 +15,8 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { Table } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 const reservationSchema = z.object({
   customerName: z.string().min(2, 'Name must be at least 2 characters.'),
@@ -38,7 +40,7 @@ export function ReservationForm({ table, onUpdateTable }: ReservationFormProps) 
     },
   });
 
-  function onSubmit(values: z.infer<typeof reservationSchema>) {
+  async function onSubmit(values: z.infer<typeof reservationSchema>) {
     if (values.partySize > table.capacity) {
         form.setError('partySize', {
             type: 'manual',
@@ -50,11 +52,26 @@ export function ReservationForm({ table, onUpdateTable }: ReservationFormProps) 
       id: `res-${Date.now()}`,
       ...values
     };
-    onUpdateTable({ ...table, status: 'Reserved', reservation: newReservation });
-    toast({
-      title: 'Reservation Created',
-      description: `${values.customerName}'s table for ${values.partySize} has been booked.`,
-    });
+    
+    const tableRef = doc(db, 'tables', table.id.toString());
+    try {
+        await updateDoc(tableRef, {
+            status: 'Reserved',
+            reservation: newReservation
+        });
+        onUpdateTable({ ...table, status: 'Reserved', reservation: newReservation });
+        toast({
+          title: 'Reservation Created',
+          description: `${values.customerName}'s table for ${values.partySize} has been booked.`,
+        });
+    } catch (error) {
+        console.error("Failed to create reservation: ", error);
+        toast({
+            title: 'Error',
+            description: 'Could not create reservation.',
+            variant: 'destructive',
+        });
+    }
   }
 
   return (

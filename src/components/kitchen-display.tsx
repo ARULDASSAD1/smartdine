@@ -1,44 +1,76 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { initialTables } from '@/lib/data';
+import { db } from '@/lib/firebase';
+import { collection, onSnapshot, query, doc, updateDoc } from 'firebase/firestore';
 import type { Table, OrderItem } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import { Clock } from 'lucide-react';
+import { Clock, Loader2 } from 'lucide-react';
+
+interface KitchenOrder extends OrderItem {
+  tableId: number;
+  reservationName?: string;
+  orderId: string;
+}
 
 export default function KitchenDisplay() {
-  const [tables, setTables] = useState<Table[]>(initialTables);
+  const [allOrders, setAllOrders] = useState<KitchenOrder[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const allOrders = tables
-    .flatMap(table => 
-      table.orders.map(order => ({ ...order, tableId: table.id, reservation: table.reservation }))
-    )
-    .filter(order => order.status === 'Received' || order.status === 'In Preparation')
-    .sort((a, b) => {
-        const statusOrder = { 'Received': 1, 'In Preparation': 2, 'Served': 3 };
-        return statusOrder[a.status] - statusOrder[b.status];
+  useEffect(() => {
+    const q = query(collection(db, "tables"));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const orders: KitchenOrder[] = [];
+      querySnapshot.forEach((tableDoc) => {
+        const table = { id: parseInt(tableDoc.id), ...tableDoc.data() } as Table;
+        table.orders.forEach(order => {
+          if (order.status === 'Received' || order.status === 'In Preparation') {
+            orders.push({
+              ...order,
+              orderId: order.id, // Keep original order id
+              tableId: table.id,
+              reservationName: table.reservation?.customerName,
+            });
+          }
+        });
+      });
+      orders.sort((a, b) => {
+          const statusOrder = { 'Received': 1, 'In Preparation': 2 };
+          return statusOrder[a.status] - statusOrder[b.status];
+      });
+      setAllOrders(orders);
+      setLoading(false);
     });
 
-  const handleUpdateStatus = (tableId: number, orderId: string, status: OrderItem['status']) => {
-    setTables(currentTables => 
-      currentTables.map(table => {
-        if (table.id === tableId) {
-          const updatedOrders = table.orders.map(order => 
-            order.id === orderId ? { ...order, status } : order
-          );
-          return { ...table, orders: updatedOrders };
-        }
-        return table;
-      })
-    );
+    return () => unsubscribe();
+  }, []);
+
+  const handleUpdateStatus = async (tableId: number, orderId: string, newStatus: OrderItem['status']) => {
+     const tableRef = doc(db, 'tables', tableId.toString());
+     const tableOrders = allOrders.filter(o => o.tableId === tableId);
+     const updatedOrders = tableOrders.map(order => 
+        order.orderId === orderId ? { ...order, status: newStatus } : order
+     );
+
+     // We need to filter out the extra fields to match the OrderItem type
+     const ordersToSave: OrderItem[] = updatedOrders.map(({tableId, reservationName, orderId, ...rest}) => ({...rest, id: orderId}));
+
+     try {
+       await updateDoc(tableRef, { orders: ordersToSave });
+     } catch (error) {
+       console.error("Error updating order status: ", error);
+     }
   };
   
+  if (loading) {
+    return <div className="flex justify-center items-center h-64"><Loader2 className="w-12 h-12 animate-spin" /></div>
+  }
+
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {allOrders.map((order) => (
-        <Card key={order.id} className="flex flex-col">
+        <Card key={`${order.tableId}-${order.orderId}`} className="flex flex-col">
           <CardHeader>
             <CardTitle className="flex justify-between items-center">
               <span>Table {order.tableId}</span>
@@ -51,10 +83,10 @@ export default function KitchenDisplay() {
           </CardHeader>
           <CardContent className="flex-1 space-y-4">
              <div className="font-semibold text-lg">{order.name} (x{order.quantity})</div>
-             {order.reservation && (
+             {order.reservationName && (
                 <div className="text-sm text-muted-foreground flex items-center gap-2">
                     <Clock className="w-4 h-4" />
-                    <span>{order.reservation.customerName} @ {order.reservation.time}</span>
+                    <span>{order.reservationName}</span>
                 </div>
              )}
             <div className="flex gap-2 mt-auto pt-4">
@@ -62,7 +94,7 @@ export default function KitchenDisplay() {
                     <Button 
                         size="sm" 
                         className="w-full"
-                        onClick={() => handleUpdateStatus(order.tableId, order.id, 'In Preparation')}>
+                        onClick={() => handleUpdateStatus(order.tableId, order.orderId, 'In Preparation')}>
                         Start Preparation
                     </Button>
                 )}
@@ -71,7 +103,7 @@ export default function KitchenDisplay() {
                         size="sm" 
                         variant="secondary"
                         className="w-full"
-                        onClick={() => handleUpdateStatus(order.tableId, order.id, 'Served')}>
+                        onClick={() => handleUpdateStatus(order.tableId, order.orderId, 'Served')}>
                         Mark as Served
                     </Button>
                 )}
@@ -79,7 +111,7 @@ export default function KitchenDisplay() {
           </CardContent>
         </Card>
       ))}
-       {allOrders.length === 0 && (
+       {allOrders.length === 0 && !loading && (
         <div className="col-span-full text-center text-muted-foreground py-12">
             <p className="text-lg">No active orders in the kitchen.</p>
         </div>
