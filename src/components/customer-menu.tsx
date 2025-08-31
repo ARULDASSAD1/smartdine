@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
-import { menuItems } from '@/lib/data';
-import type { OrderItem } from '@/lib/types';
+import { useState, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, doc, addDoc, getDocs } from 'firebase/firestore';
+import type { MenuItem, OrderItem } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { MinusCircle, PlusCircle, ShoppingCart } from 'lucide-react';
+import { MinusCircle, PlusCircle, ShoppingCart, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 
 interface CustomerMenuProps {
@@ -15,50 +15,96 @@ interface CustomerMenuProps {
 }
 
 type CartItem = {
-    id: string;
+    menuItemId: string;
     name: string;
+    price: number;
     quantity: number;
 }
 
 export function CustomerMenu({ tableId }: CustomerMenuProps) {
+    const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+    const [loading, setLoading] = useState(true);
     const [cart, setCart] = useState<CartItem[]>([]);
     const { toast } = useToast();
 
-    const addToCart = (itemId: string, itemName: string) => {
-        setCart(currentCart => {
-            const existingItem = currentCart.find(item => item.id === itemId);
-            if (existingItem) {
-                return currentCart.map(item => item.id === itemId ? { ...item, quantity: item.quantity + 1 } : item);
+    useEffect(() => {
+        async function fetchMenuItems() {
+            try {
+                const querySnapshot = await getDocs(collection(db, "menuItems"));
+                const items = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
+                setMenuItems(items);
+            } catch (error) {
+                console.error("Error fetching menu items: ", error);
+                toast({
+                    title: 'Error',
+                    description: 'Could not load the menu.',
+                    variant: 'destructive',
+                });
+            } finally {
+                setLoading(false);
             }
-            return [...currentCart, { id: itemId, name: itemName, quantity: 1 }];
+        }
+
+        fetchMenuItems();
+    }, [toast]);
+
+    const addToCart = (item: MenuItem) => {
+        setCart(currentCart => {
+            const existingItem = currentCart.find(cartItem => cartItem.menuItemId === item.id);
+            if (existingItem) {
+                return currentCart.map(cartItem => cartItem.menuItemId === item.id ? { ...cartItem, quantity: cartItem.quantity + 1 } : cartItem);
+            }
+            return [...currentCart, { menuItemId: item.id, name: item.name, price: item.price, quantity: 1 }];
         });
     };
 
     const removeFromCart = (itemId: string) => {
         setCart(currentCart => {
-            const existingItem = currentCart.find(item => item.id === itemId);
+            const existingItem = currentCart.find(item => item.menuItemId === itemId);
             if (existingItem && existingItem.quantity > 1) {
-                return currentCart.map(item => item.id === itemId ? { ...item, quantity: item.quantity - 1 } : item);
+                return currentCart.map(item => item.menuItemId === itemId ? { ...item, quantity: item.quantity - 1 } : item);
             }
-            return currentCart.filter(item => item.id !== itemId);
+            return currentCart.filter(item => item.menuItemId !== itemId);
         });
     };
 
     const getCartItemQuantity = (itemId: string) => {
-        return cart.find(item => item.id === itemId)?.quantity || 0;
+        return cart.find(item => item.menuItemId === itemId)?.quantity || 0;
     }
 
-    const handlePlaceOrder = () => {
-        // In a real app, this would send the order to the backend.
-        console.log(`Order placed for table ${tableId}:`, cart);
-        toast({
-            title: 'Order Sent!',
-            description: 'Your order has been sent to the kitchen.',
-        });
-        setCart([]);
+    const handlePlaceOrder = async () => {
+       try {
+         const ordersCollection = collection(db, `tables/${tableId}/orders`);
+         for (const item of cart) {
+             const newOrder: Omit<OrderItem, 'id'> = {
+                 name: item.name,
+                 quantity: item.quantity,
+                 status: 'Received',
+                 price: item.price,
+             };
+             await addDoc(ordersCollection, newOrder);
+         }
+ 
+         toast({
+             title: 'Order Sent!',
+             description: 'Your order has been sent to the kitchen.',
+         });
+         setCart([]);
+       } catch(error) {
+          console.error("Error placing order: ", error);
+          toast({
+              title: 'Order Failed',
+              description: 'There was a problem sending your order.',
+              variant: 'destructive',
+          });
+       }
     };
 
     const totalItemsInCart = cart.reduce((total, item) => total + item.quantity, 0);
+
+    if (loading) {
+        return <div className="flex justify-center items-center h-64"><Loader2 className="w-12 h-12 animate-spin" /></div>
+    }
 
     return (
         <div>
@@ -69,15 +115,15 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                             <CardTitle>{item.name}</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <Image 
-                                src={`https://placehold.co/600x400.png`} 
+                             <Image 
+                                src={item.imageUrl} 
                                 alt={item.name}
                                 width={600}
                                 height={400}
-                                className="rounded-md mb-4"
+                                className="rounded-md mb-4 aspect-[3/2] object-cover"
                                 data-ai-hint="food dish"
                             />
-                            <CardDescription>A delicious {item.name.toLowerCase()}.</CardDescription>
+                            <CardDescription>{item.description}</CardDescription>
                         </CardContent>
                         <CardFooter className="flex justify-between items-center">
                             <div className="flex items-center gap-2">
@@ -85,18 +131,21 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                                     <MinusCircle />
                                 </Button>
                                 <span className="font-bold w-6 text-center">{getCartItemQuantity(item.id)}</span>
-                                <Button size="icon" variant="outline" onClick={() => addToCart(item.id, item.name)}>
+                                <Button size="icon" variant="outline" onClick={() => addToCart(item)}>
                                     <PlusCircle />
                                 </Button>
                             </div>
-                            <Button onClick={() => addToCart(item.id, item.name)}>Add to Order</Button>
+                            <div className="flex flex-col items-end">
+                                <span className="font-bold text-lg">${item.price.toFixed(2)}</span>
+                                <Button onClick={() => addToCart(item)}>Add to Order</Button>
+                            </div>
                         </CardFooter>
                     </Card>
                 ))}
             </div>
 
             {cart.length > 0 && (
-                 <Card className="fixed bottom-4 right-4 w-80 shadow-lg">
+                 <Card className="fixed bottom-4 right-4 w-80 shadow-lg z-50">
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <ShoppingCart />
@@ -106,12 +155,16 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                     <CardContent>
                         <ul className="space-y-2">
                             {cart.map(item => (
-                                <li key={item.id} className="flex justify-between">
-                                    <span>{item.name}</span>
-                                    <span>x{item.quantity}</span>
+                                <li key={item.menuItemId} className="flex justify-between">
+                                    <span>{item.name} x{item.quantity}</span>
+                                    <span>${(item.price * item.quantity).toFixed(2)}</span>
                                 </li>
                             ))}
                         </ul>
+                         <div className="border-t mt-2 pt-2 flex justify-between font-bold text-lg">
+                            <span>Total</span>
+                            <span>${cart.reduce((total, item) => total + item.price * item.quantity, 0).toFixed(2)}</span>
+                        </div>
                     </CardContent>
                     <CardFooter>
                         <Button className="w-full" onClick={handlePlaceOrder}>

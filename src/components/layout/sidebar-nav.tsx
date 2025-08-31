@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart, LayoutGrid, Sparkles, Utensils, Soup } from 'lucide-react';
+import { BarChart, LayoutGrid, Sparkles, Utensils, Soup, BookHeart } from 'lucide-react';
 
 import {
   SidebarHeader,
@@ -19,6 +19,7 @@ export function SidebarNav() {
     { href: '/kitchen', label: 'Kitchen', icon: Soup },
     { href: '/analytics', label: 'Analytics', icon: BarChart },
     { href: '/optimize', label: 'Table Optimizer', icon: Sparkles },
+    { href: '/admin/menu', label: 'Menu Management', icon: BookHeart },
   ];
 
   return (
