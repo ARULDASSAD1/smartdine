@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, addDoc, getDocs } from 'firebase/firestore';
-import type { MenuItem, OrderItem } from '@/lib/types';
+import { collection, doc, updateDoc, getDocs, getDoc } from 'firebase/firestore';
+import type { MenuItem, OrderItem, Table } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
@@ -74,16 +74,27 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
 
     const handlePlaceOrder = async () => {
        try {
-         const ordersCollection = collection(db, `tables/${tableId}/orders`);
-         for (const item of cart) {
-             const newOrder: Omit<OrderItem, 'id'> = {
-                 name: item.name,
-                 quantity: item.quantity,
-                 status: 'Received',
-                 price: item.price,
-             };
-             await addDoc(ordersCollection, newOrder);
+         const tableRef = doc(db, 'tables', tableId);
+         const tableDoc = await getDoc(tableRef);
+
+         if (!tableDoc.exists()) {
+             throw new Error("Table not found!");
          }
+
+         const tableData = tableDoc.data() as Table;
+         const existingOrders = tableData.orders || [];
+
+         const newOrderItems: OrderItem[] = cart.map(item => ({
+            id: `ord-${Date.now()}-${Math.random()}`, // More unique ID
+            name: item.name,
+            quantity: item.quantity,
+            status: 'Received',
+            price: item.price,
+         }));
+
+         await updateDoc(tableRef, {
+             orders: [...existingOrders, ...newOrderItems]
+         });
  
          toast({
              title: 'Order Sent!',
@@ -126,6 +137,7 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                             <CardDescription>{item.description}</CardDescription>
                         </CardContent>
                         <CardFooter className="flex justify-between items-center">
+                            <div className="font-bold text-lg">${item.price.toFixed(2)}</div>
                             <div className="flex items-center gap-2">
                                 <Button size="icon" variant="outline" onClick={() => removeFromCart(item.id)} disabled={getCartItemQuantity(item.id) === 0}>
                                     <MinusCircle />
@@ -134,10 +146,6 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                                 <Button size="icon" variant="outline" onClick={() => addToCart(item)}>
                                     <PlusCircle />
                                 </Button>
-                            </div>
-                            <div className="flex flex-col items-end">
-                                <span className="font-bold text-lg">${item.price.toFixed(2)}</span>
-                                <Button onClick={() => addToCart(item)}>Add to Order</Button>
                             </div>
                         </CardFooter>
                     </Card>
@@ -167,7 +175,7 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                         </div>
                     </CardContent>
                     <CardFooter>
-                        <Button className="w-full" onClick={handlePlaceOrder}>
+                        <Button className="w-full" onClick={handlePlaceOrder} disabled={loading}>
                             Place Order ({totalItemsInCart} items)
                         </Button>
                     </CardFooter>

@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, arrayRemove, arrayUnion, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 interface TableDetailsDialogProps {
@@ -40,14 +40,19 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
 
   const handleOrderStatusChange = async (orderId: string, status: OrderItem['status']) => {
     if (!table) return;
-    const updatedOrders = table.orders.map(order => 
-      order.id === orderId ? { ...order, status } : order
-    );
-    
     const tableRef = doc(db, 'tables', table.id.toString());
-    await updateDoc(tableRef, { orders: updatedOrders });
     
-    onUpdateTable({ ...table, orders: updatedOrders });
+    // To update an item in an array, we need to fetch the current array,
+    // update it in memory, and then write the entire array back.
+    const tableDoc = await getDoc(tableRef);
+    if (tableDoc.exists()) {
+      const tableData = tableDoc.data() as Table;
+      const updatedOrders = tableData.orders.map(order => 
+        order.id === orderId ? { ...order, status } : order
+      );
+      await updateDoc(tableRef, { orders: updatedOrders });
+      onUpdateTable({ ...table, orders: updatedOrders });
+    }
   };
   
   const handleSeatCustomer = async () => {
@@ -65,7 +70,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
         reservation: null,
         orders: []
      });
-     onUpdateTable({ ...table, status: 'Available', reservation: undefined, orders: []});
+     // No need to call onUpdateTable, listener will catch it.
      onClose(); // Close dialog after clearing
   }
 
@@ -98,7 +103,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
             
             <div>
               <h3 className="font-semibold mb-2 flex items-center gap-2"><UtensilsCrossed className="w-5 h-5"/> Orders</h3>
-              {table.orders.length > 0 ? (
+              {table.orders && table.orders.length > 0 ? (
                 <ul className="space-y-2">
                   {table.orders.map((order) => (
                     <li key={order.id} className="flex items-center justify-between p-2 rounded-md bg-secondary/50">

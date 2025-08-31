@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, doc, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, doc, updateDoc, getDoc } from 'firebase/firestore';
 import type { Table, OrderItem } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,19 +21,21 @@ export default function KitchenDisplay() {
   useEffect(() => {
     const q = query(collection(db, "tables"));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const orders: KitchenOrder[] = [];
+      let orders: KitchenOrder[] = [];
       querySnapshot.forEach((tableDoc) => {
         const table = { id: parseInt(tableDoc.id), ...tableDoc.data() } as Table;
-        table.orders.forEach(order => {
-          if (order.status === 'Received' || order.status === 'In Preparation') {
-            orders.push({
-              ...order,
-              orderId: order.id, // Keep original order id
-              tableId: table.id,
-              reservationName: table.reservation?.customerName,
+        if (table.orders && Array.isArray(table.orders)) {
+            table.orders.forEach(order => {
+            if (order.status === 'Received' || order.status === 'In Preparation') {
+                orders.push({
+                ...order,
+                orderId: order.id,
+                tableId: table.id,
+                reservationName: table.reservation?.customerName,
+                });
+            }
             });
-          }
-        });
+        }
       });
       orders.sort((a, b) => {
           const statusOrder = { 'Received': 1, 'In Preparation': 2 };
@@ -48,16 +50,16 @@ export default function KitchenDisplay() {
 
   const handleUpdateStatus = async (tableId: number, orderId: string, newStatus: OrderItem['status']) => {
      const tableRef = doc(db, 'tables', tableId.toString());
-     const tableOrders = allOrders.filter(o => o.tableId === tableId);
-     const updatedOrders = tableOrders.map(order => 
-        order.orderId === orderId ? { ...order, status: newStatus } : order
-     );
-
-     // We need to filter out the extra fields to match the OrderItem type
-     const ordersToSave: OrderItem[] = updatedOrders.map(({tableId, reservationName, orderId, ...rest}) => ({...rest, id: orderId}));
-
+     
      try {
-       await updateDoc(tableRef, { orders: ordersToSave });
+        const tableDoc = await getDoc(tableRef);
+        if (tableDoc.exists()) {
+            const tableData = tableDoc.data() as Table;
+            const updatedOrders = tableData.orders.map(order => 
+                order.id === orderId ? { ...order, status: newStatus } : order
+            );
+            await updateDoc(tableRef, { orders: updatedOrders });
+        }
      } catch (error) {
        console.error("Error updating order status: ", error);
      }

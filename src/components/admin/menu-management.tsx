@@ -20,8 +20,7 @@ const menuItemSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters.'),
   description: z.string().min(10, 'Description must be at least 10 characters.'),
   price: z.coerce.number().positive('Price must be a positive number.'),
-  // For simplicity, we'll use a placeholder URL. Image upload would be needed for a real app.
-  imageUrl: z.string().url('Must be a valid image URL.').optional(),
+  imageUrl: z.string().url('Must be a valid image URL.').optional().or(z.literal('')),
 });
 
 export function MenuManagement() {
@@ -64,8 +63,10 @@ export function MenuManagement() {
   async function onSubmit(values: z.infer<typeof menuItemSchema>) {
     try {
       await addDoc(collection(db, "menuItems"), {
-        ...values,
-        imageUrl: values.imageUrl || 'https://placehold.co/600x400.png'
+        name: values.name,
+        description: values.description,
+        price: values.price,
+        imageUrl: values.imageUrl || `https://picsum.photos/seed/${values.name}/600/400`
       });
       toast({
         title: 'Success!',
@@ -123,6 +124,17 @@ export function MenuManagement() {
                       <FormLabel>Price ($)</FormLabel>
                       <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
                       <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="imageUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Image URL (Optional)</FormLabel>
+                      <FormControl><Input placeholder="https://picsum.photos/600/400" {...field} /></FormControl>
+                       <FormMessage />
                     </FormItem>
                   )}
                 />
