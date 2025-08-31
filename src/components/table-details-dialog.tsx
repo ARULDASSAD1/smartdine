@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { doc, updateDoc, arrayRemove, arrayUnion, getDoc } from 'firebase/firestore';
+import { doc, updateDoc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 interface TableDetailsDialogProps {
@@ -40,10 +40,8 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
 
   const handleOrderStatusChange = async (orderId: string, status: OrderItem['status']) => {
     if (!table) return;
-    const tableRef = doc(db, 'tables', table.id.toString());
+    const tableRef = doc(db, 'tables', table.id);
     
-    // To update an item in an array, we need to fetch the current array,
-    // update it in memory, and then write the entire array back.
     const tableDoc = await getDoc(tableRef);
     if (tableDoc.exists()) {
       const tableData = tableDoc.data() as Table;
@@ -51,27 +49,27 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
         order.id === orderId ? { ...order, status } : order
       );
       await updateDoc(tableRef, { orders: updatedOrders });
-      onUpdateTable({ ...table, orders: updatedOrders });
+      // The onSnapshot listener in FloorPlan will handle the state update.
     }
   };
   
   const handleSeatCustomer = async () => {
     if (!table || !table.reservation) return;
-    const tableRef = doc(db, 'tables', table.id.toString());
+    const tableRef = doc(db, 'tables', table.id);
     await updateDoc(tableRef, { status: 'Occupied' });
-    onUpdateTable({ ...table, status: 'Occupied' });
+    // The onSnapshot listener in FloorPlan will handle the state update.
   }
   
   const handleClearTable = async () => {
      if (!table) return;
-     const tableRef = doc(db, 'tables', table.id.toString());
+     const tableRef = doc(db, 'tables', table.id);
      await updateDoc(tableRef, {
         status: 'Available',
         reservation: null,
         orders: []
      });
-     // No need to call onUpdateTable, listener will catch it.
-     onClose(); // Close dialog after clearing
+     // The onSnapshot listener will handle updates, so we just close the dialog.
+     onClose(); 
   }
 
 
@@ -79,7 +77,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
     <Dialog open={!!table} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="sm:max-w-[425px] md:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold">Table {table.id}</DialogTitle>
+          <DialogTitle className="text-2xl font-bold">Table {table.tableId}</DialogTitle>
           <DialogDescription>Manage reservation, orders, and status for this table.</DialogDescription>
         </DialogHeader>
         <ScrollArea className="max-h-[70vh] pr-6">
@@ -136,7 +134,7 @@ export function TableDetailsDialog({ table, onClose, onUpdateTable }: TableDetai
                   {qrCodeUrl && (
                       <Image
                           src={qrCodeUrl}
-                          alt={`QR Code for Table ${table.id}`}
+                          alt={`QR Code for Table ${table.tableId}`}
                           width={150}
                           height={150}
                           data-ai-hint="qr code"

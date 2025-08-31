@@ -24,9 +24,10 @@ export interface Reservation {
 }
 
 export interface Table {
-  id: number;
+  id: string; // Firestore document ID
+  tableId: number; // User-facing table number
   status: TableStatus;
   capacity: number;
-  reservation?: Reservation;
+  reservation?: Reservation | null;
   orders: OrderItem[];
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { TableCard } from './table-card';
 import { TableDetailsDialog } from './table-details-dialog';
 import type { Table } from '@/lib/types';
@@ -15,14 +15,12 @@ export default function FloorPlan() {
   const [selectedTable, setSelectedTable] = useState<Table | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, "tables"));
+    const q = query(collection(db, "tables"), orderBy("tableId"));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const tablesData: Table[] = [];
       querySnapshot.forEach((doc) => {
-        tablesData.push({ id: parseInt(doc.id), ...doc.data() } as Table);
+        tablesData.push({ id: doc.id, ...doc.data() } as Table);
       });
-      // Ensure tables are sorted by ID for consistent order
-      tablesData.sort((a, b) => a.id - b.id);
       setTables(tablesData);
       setLoading(false);
     });
@@ -38,10 +36,6 @@ export default function FloorPlan() {
   };
 
   const updateTable = (updatedTable: Table) => {
-    // This function will now be primarily handled by Firestore listeners.
-    // We might still use it for optimistic updates if needed, but for now,
-    // we'll just update the local state to reflect changes immediately
-    // in the dialog before Firestore pushes the update.
     setTables(tables.map(t => t.id === updatedTable.id ? updatedTable : t));
     setSelectedTable(updatedTable);
   };

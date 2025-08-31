@@ -32,7 +32,7 @@ export function TableCard({ table, onSelect }: TableCardProps) {
       onClick={() => onSelect(table)}
     >
       <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-        <CardTitle className="text-lg font-bold">Table {table.id}</CardTitle>
+        <CardTitle className="text-lg font-bold">Table {table.tableId}</CardTitle>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Users className="w-4 h-4" />
           <span>{table.capacity}</span>

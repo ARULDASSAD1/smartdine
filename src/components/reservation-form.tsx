@@ -53,13 +53,13 @@ export function ReservationForm({ table, onUpdateTable }: ReservationFormProps) 
       ...values
     };
     
-    const tableRef = doc(db, 'tables', table.id.toString());
+    const tableRef = doc(db, 'tables', table.id);
     try {
         await updateDoc(tableRef, {
             status: 'Reserved',
             reservation: newReservation
         });
-        onUpdateTable({ ...table, status: 'Reserved', reservation: newReservation });
+        // The onSnapshot listener in FloorPlan will handle the state update.
         toast({
           title: 'Reservation Created',
           description: `${values.customerName}'s table for ${values.partySize} has been booked.`,

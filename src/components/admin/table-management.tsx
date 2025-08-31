@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, onSnapshot, query, orderBy, getDocs } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, orderBy, getDocs, doc, setDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -31,11 +31,11 @@ export function TableManagement() {
   });
 
   useEffect(() => {
-    const q = query(collection(db, "tables"), orderBy("id"));
+    const q = query(collection(db, "tables"), orderBy("tableId"));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const items: Table[] = [];
       querySnapshot.forEach((doc) => {
-        items.push({ ...doc.data() } as Table);
+        items.push({ id: doc.id, ...doc.data() } as Table);
       });
       setTables(items);
       setLoading(false);
@@ -54,20 +54,23 @@ export function TableManagement() {
 
   async function getNextTableId() {
     const tablesCollection = collection(db, "tables");
-    const q = query(tablesCollection, orderBy("id", "desc"));
+    const q = query(tablesCollection, orderBy("tableId", "desc"));
     const querySnapshot = await getDocs(q);
     if (querySnapshot.empty) {
       return 1;
     }
-    const lastTable = querySnapshot.docs[0].data() as Table;
-    return (lastTable.id || 0) + 1;
+    const lastTable = querySnapshot.docs[0].data();
+    return (lastTable.tableId || 0) + 1;
   }
 
   async function onSubmit(values: z.infer<typeof tableSchema>) {
     try {
         const nextId = await getNextTableId();
-        await addDoc(collection(db, "tables"), {
-            id: nextId,
+        // Use Firestore's auto-generated ID for the document ID
+        const newTableRef = doc(collection(db, "tables"));
+
+        await setDoc(newTableRef, {
+            tableId: nextId,
             capacity: values.capacity,
             status: 'Available',
             orders: [],
@@ -132,7 +135,7 @@ export function TableManagement() {
                 {tables.length > 0 ? (
                   tables.map(table => (
                     <div key={table.id} className="flex flex-col items-center justify-center gap-2 p-4 rounded-md border text-center bg-secondary">
-                      <h4 className="font-semibold">Table {table.id}</h4>
+                      <h4 className="font-semibold">Table {table.tableId}</h4>
                       <div className="flex items-center gap-1 text-muted-foreground">
                         <Users className="w-4 h-4" />
                         <span>{table.capacity} Seats</span>

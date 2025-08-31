@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, doc, updateDoc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, doc, updateDoc, getDoc, orderBy } from 'firebase/firestore';
 import type { Table, OrderItem } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Clock, Loader2 } from 'lucide-react';
 
 interface KitchenOrder extends OrderItem {
   tableId: number;
+  tableDocId: string;
   reservationName?: string;
   orderId: string;
 }
@@ -19,18 +20,19 @@ export default function KitchenDisplay() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = query(collection(db, "tables"));
+    const q = query(collection(db, "tables"), orderBy("tableId"));
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       let orders: KitchenOrder[] = [];
       querySnapshot.forEach((tableDoc) => {
-        const table = { id: parseInt(tableDoc.id), ...tableDoc.data() } as Table;
+        const table = { id: tableDoc.id, ...tableDoc.data() } as Table;
         if (table.orders && Array.isArray(table.orders)) {
             table.orders.forEach(order => {
             if (order.status === 'Received' || order.status === 'In Preparation') {
                 orders.push({
                 ...order,
                 orderId: order.id,
-                tableId: table.id,
+                tableId: table.tableId,
+                tableDocId: table.id,
                 reservationName: table.reservation?.customerName,
                 });
             }
@@ -48,8 +50,8 @@ export default function KitchenDisplay() {
     return () => unsubscribe();
   }, []);
 
-  const handleUpdateStatus = async (tableId: number, orderId: string, newStatus: OrderItem['status']) => {
-     const tableRef = doc(db, 'tables', tableId.toString());
+  const handleUpdateStatus = async (tableDocId: string, orderId: string, newStatus: OrderItem['status']) => {
+     const tableRef = doc(db, 'tables', tableDocId);
      
      try {
         const tableDoc = await getDoc(tableRef);
@@ -72,7 +74,7 @@ export default function KitchenDisplay() {
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {allOrders.map((order) => (
-        <Card key={`${order.tableId}-${order.orderId}`} className="flex flex-col">
+        <Card key={`${order.tableDocId}-${order.orderId}`} className="flex flex-col">
           <CardHeader>
             <CardTitle className="flex justify-between items-center">
               <span>Table {order.tableId}</span>
@@ -96,7 +98,7 @@ export default function KitchenDisplay() {
                     <Button 
                         size="sm" 
                         className="w-full"
-                        onClick={() => handleUpdateStatus(order.tableId, order.orderId, 'In Preparation')}>
+                        onClick={() => handleUpdateStatus(order.tableDocId, order.orderId, 'In Preparation')}>
                         Start Preparation
                     </Button>
                 )}
@@ -105,7 +107,7 @@ export default function KitchenDisplay() {
                         size="sm" 
                         variant="secondary"
                         className="w-full"
-                        onClick={() => handleUpdateStatus(order.tableId, order.orderId, 'Served')}>
+                        onClick={() => handleUpdateStatus(order.tableDocId, order.orderId, 'Served')}>
                         Mark as Served
                     </Button>
                 )}
