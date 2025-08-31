@@ -1,13 +1,14 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, updateDoc, getDocs, getDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, getDocs, onSnapshot } from 'firebase/firestore';
 import type { MenuItem, OrderItem, Table } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { MinusCircle, PlusCircle, ShoppingCart, Loader2 } from 'lucide-react';
+import { MinusCircle, PlusCircle, ShoppingCart, Loader2, Soup } from 'lucide-react';
 import Image from 'next/image';
 
 interface CustomerMenuProps {
@@ -23,6 +24,7 @@ type CartItem = {
 
 export function CustomerMenu({ tableId }: CustomerMenuProps) {
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+    const [tableData, setTableData] = useState<Table | null>(null);
     const [loading, setLoading] = useState(true);
     const [cart, setCart] = useState<CartItem[]>([]);
     const { toast } = useToast();
@@ -44,9 +46,24 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                 setLoading(false);
             }
         }
-
         fetchMenuItems();
-    }, [toast]);
+
+        const tableRef = doc(db, 'tables', tableId);
+        const unsubscribe = onSnapshot(tableRef, (doc) => {
+            if (doc.exists()) {
+                setTableData({ id: doc.id, ...doc.data() } as Table);
+            } else {
+                toast({
+                    title: 'Error',
+                    description: 'Could not find table data.',
+                    variant: 'destructive',
+                });
+            }
+        });
+        
+        return () => unsubscribe();
+
+    }, [tableId, toast]);
 
     const addToCart = (item: MenuItem) => {
         setCart(currentCart => {
@@ -75,17 +92,15 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
     const handlePlaceOrder = async () => {
        try {
          const tableRef = doc(db, 'tables', tableId);
-         const tableDoc = await getDoc(tableRef);
-
-         if (!tableDoc.exists()) {
-             throw new Error("Table not found!");
+         
+         if (!tableData) {
+             throw new Error("Table data not found!");
          }
 
-         const tableData = tableDoc.data() as Table;
          const existingOrders = tableData.orders || [];
 
          const newOrderItems: OrderItem[] = cart.map(item => ({
-            id: `ord-${Date.now()}-${Math.random()}`, // More unique ID
+            id: `ord-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
             name: item.name,
             quantity: item.quantity,
             status: 'Received',
@@ -98,7 +113,7 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
  
          toast({
              title: 'Order Sent!',
-             description: 'Your order has been sent to the kitchen.',
+             description: 'Your order has been sent to the kitchen. You can track its status here.',
          });
          setCart([]);
        } catch(error) {
@@ -112,13 +127,14 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
     };
 
     const totalItemsInCart = cart.reduce((total, item) => total + item.quantity, 0);
+    const hasActiveOrders = tableData && tableData.orders && tableData.orders.some(o => o.status !== 'Served');
 
     if (loading) {
-        return <div className="flex justify-center items-center h-64"><Loader2 className="w-12 h-12 animate-spin" /></div>
+        return <div className="flex justify-center items-center h-screen"><Loader2 className="w-12 h-12 animate-spin" /></div>
     }
 
     return (
-        <div>
+        <div className="pb-32">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {menuItems.map(item => (
                     <Card key={item.id}>
@@ -151,35 +167,65 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                     </Card>
                 ))}
             </div>
-
-            {cart.length > 0 && (
-                 <Card className="fixed bottom-4 right-4 w-80 shadow-lg z-50">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <ShoppingCart />
-                            Your Order
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <ul className="space-y-2">
-                            {cart.map(item => (
-                                <li key={item.menuItemId} className="flex justify-between">
-                                    <span>{item.name} x{item.quantity}</span>
-                                    <span>${(item.price * item.quantity).toFixed(2)}</span>
-                                </li>
-                            ))}
-                        </ul>
-                         <div className="border-t mt-2 pt-2 flex justify-between font-bold text-lg">
-                            <span>Total</span>
-                            <span>${cart.reduce((total, item) => total + item.price * item.quantity, 0).toFixed(2)}</span>
-                        </div>
-                    </CardContent>
-                    <CardFooter>
-                        <Button className="w-full" onClick={handlePlaceOrder} disabled={loading}>
-                            Place Order ({totalItemsInCart} items)
-                        </Button>
-                    </CardFooter>
-                </Card>
+            
+            {(cart.length > 0 || hasActiveOrders) && (
+                 <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t shadow-lg z-50">
+                    <div className="max-w-4xl mx-auto">
+                        {cart.length > 0 ? (
+                             <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <ShoppingCart />
+                                        Your New Order
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <ul className="space-y-2">
+                                        {cart.map(item => (
+                                            <li key={item.menuItemId} className="flex justify-between">
+                                                <span>{item.name} x{item.quantity}</span>
+                                                <span>${(item.price * item.quantity).toFixed(2)}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                     <div className="border-t mt-2 pt-2 flex justify-between font-bold text-lg">
+                                        <span>Total for new items</span>
+                                        <span>${cart.reduce((total, item) => total + item.price * item.quantity, 0).toFixed(2)}</span>
+                                    </div>
+                                </CardContent>
+                                <CardFooter>
+                                    <Button className="w-full" onClick={handlePlaceOrder} disabled={loading}>
+                                        Add to Order ({totalItemsInCart} items)
+                                    </Button>
+                                </CardFooter>
+                            </Card>
+                        ) : hasActiveOrders ? (
+                             <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Soup />
+                                        Current Order Status
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <ul className="space-y-2">
+                                        {tableData.orders.filter(o => o.status !== 'Served').map(order => (
+                                            <li key={order.id} className="flex justify-between items-center">
+                                                <span>{order.name} x{order.quantity}</span>
+                                                <span className={`text-sm px-2 py-1 rounded-full ${
+                                                    order.status === 'Received' ? 'bg-blue-500/20 text-blue-500' : 'bg-orange-500/20 text-orange-500'
+                                                }`}>
+                                                    {order.status}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <p className="text-xs text-muted-foreground mt-4">Status updates in real-time.</p>
+                                </CardContent>
+                            </Card>
+                        ) : null}
+                    </div>
+                 </div>
             )}
         </div>
     );
