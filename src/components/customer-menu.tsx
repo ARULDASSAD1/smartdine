@@ -108,7 +108,8 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
          }));
 
          await updateDoc(tableRef, {
-             orders: [...existingOrders, ...newOrderItems]
+             orders: [...existingOrders, ...newOrderItems],
+             status: 'Occupied' // Also mark table as occupied when an order is placed
          });
  
          toast({
@@ -129,7 +130,7 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
     const totalItemsInCart = cart.reduce((total, item) => total + item.quantity, 0);
     const hasActiveOrders = tableData && tableData.orders && tableData.orders.some(o => o.status !== 'Served');
 
-    if (loading) {
+    if (loading || !tableData) {
         return <div className="flex justify-center items-center h-screen"><Loader2 className="w-12 h-12 animate-spin" /></div>
     }
 
@@ -199,7 +200,7 @@ export function CustomerMenu({ tableId }: CustomerMenuProps) {
                                     </Button>
                                 </CardFooter>
                             </Card>
-                        ) : hasActiveOrders ? (
+                        ) : hasActiveOrders && tableData.orders ? (
                              <Card>
                                 <CardHeader>
                                     <CardTitle className="flex items-center gap-2">
