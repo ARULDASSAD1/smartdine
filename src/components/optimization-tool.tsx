@@ -109,7 +109,7 @@ export function OptimizationTool() {
                         id="party-size" 
                         type="number"
                         value={newReservation.tableSize}
-                        onChange={(e) => setNewReservation({...newReservation, tableSize: parseInt(e.target.value)})}
+                        onChange={(e) => setNewReservation({...newReservation, tableSize: parseInt(e.target.value) || 0})}
                         className="h-8"
                     />
                 </div>
@@ -146,7 +146,7 @@ export function OptimizationTool() {
                         type="number"
                         step="0.1"
                         placeholder='e.g., 2.5'
-                        onChange={(e) => setHistoricalData({...historicalData, avgPartySize: parseFloat(e.target.value)})}
+                        onChange={(e) => setHistoricalData({...historicalData, avgPartySize: parseFloat(e.target.value) || 0})}
                     />
                 </div>
             </div>
