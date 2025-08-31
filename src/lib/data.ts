@@ -4,9 +4,6 @@ import type { Table } from './types';
 // or for components that still rely on static data before being
 // fully converted to Firestore.
 
-// Note: The `menuItems` array has been removed as menu data is now
-// managed in Firestore via the Menu Management page.
-
 export const initialTables: Table[] = [
   { id: 1, status: 'Available', capacity: 4, orders: [] },
   { id: 2, status: 'Available', capacity: 2, orders: [] },

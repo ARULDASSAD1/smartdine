@@ -1,19 +1,54 @@
 'use client';
 
-import { useState } from 'react';
-import { initialTables, menuItems, turnoverData } from '@/lib/data';
+import { useState, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, getDocs } from 'firebase/firestore';
+import { turnoverData } from '@/lib/data';
 import { answerAnalyticsQuestion, AnswerAnalyticsQuestionOutput } from '@/ai/flows/answer-analytics-question';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Loader2, Sparkles, MessageCircleQuestion } from 'lucide-react';
+import type { MenuItem, Table } from '@/lib/types';
 
 export function AnalyticsAgent() {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<AnswerAnalyticsQuestionOutput | null>(null);
   const [loading, setLoading] = useState(false);
+  const [restaurantData, setRestaurantData] = useState<string>('');
+  const [dataLoading, setDataLoading] = useState(true);
   const { toast } = useToast();
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const tablesSnapshot = await getDocs(collection(db, 'tables'));
+        const tables = tablesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Table[];
+        
+        const menuItemsSnapshot = await getDocs(collection(db, 'menuItems'));
+        const menuItems = menuItemsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
+        
+        const allData = {
+            tables,
+            menuItems,
+            turnoverData,
+        };
+
+        setRestaurantData(JSON.stringify(allData));
+      } catch (error) {
+        console.error("Error fetching restaurant data: ", error);
+        toast({
+            title: 'Error',
+            description: 'Could not load the necessary data for analytics.',
+            variant: 'destructive'
+        });
+      } finally {
+        setDataLoading(false);
+      }
+    }
+    fetchData();
+  }, [toast]);
 
   const handleAsk = async () => {
     if (!query) {
@@ -26,12 +61,6 @@ export function AnalyticsAgent() {
     setLoading(true);
     setResult(null);
     try {
-      const restaurantData = JSON.stringify({
-        tables: initialTables,
-        menuItems,
-        turnoverData,
-      });
-
       const output = await answerAnalyticsQuestion({ query, restaurantData });
       setResult(output);
     } catch (error) {
@@ -64,30 +93,32 @@ export function AnalyticsAgent() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleAsk()}
-            disabled={loading}
+            disabled={loading || dataLoading}
           />
-          <Button onClick={handleAsk} disabled={loading}>
+          <Button onClick={handleAsk} disabled={loading || dataLoading}>
             {loading ? <Loader2 className="animate-spin" /> : 'Ask'}
           </Button>
         </div>
         <div className="mt-4 min-h-[10rem]">
-          {loading && (
+          {dataLoading ? (
+             <div className="flex items-center justify-center h-full">
+              <Loader2 className="w-12 h-12 animate-spin text-muted-foreground" />
+              <p className="ml-4 text-muted-foreground">Loading restaurant data...</p>
+            </div>
+          ) : loading ? (
             <div className="flex items-center justify-center h-full">
               <Loader2 className="w-12 h-12 animate-spin text-accent" />
             </div>
-          )}
-          {result ? (
+          ) : result ? (
             <div
               className="prose prose-sm dark:prose-invert max-w-full p-4 bg-secondary rounded-md"
               dangerouslySetInnerHTML={{ __html: result.answer }}
             />
           ) : (
-            !loading && (
-              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-8 bg-secondary rounded-md">
-                <MessageCircleQuestion className="w-12 h-12 mb-4" />
-                <p>Your analytics results will appear here.</p>
-              </div>
-            )
+            <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-8 bg-secondary rounded-md">
+              <MessageCircleQuestion className="w-12 h-12 mb-4" />
+              <p>Your analytics results will appear here.</p>
+            </div>
           )}
         </div>
       </CardContent>
