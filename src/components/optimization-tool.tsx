@@ -11,27 +11,51 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import {
   optimizeTableArrangements,
   OptimizeTableArrangementsOutput,
 } from '@/ai/flows/optimize-table-arrangements';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Sparkles, PlusCircle, XCircle } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 
+interface Reservation {
+  tableSize: number;
+  arrivalTime: string;
+}
+
+interface HistoricalData {
+    peakHours: string[];
+    avgPartySize: number;
+}
+
 export function OptimizationTool() {
-  const [reservationData, setReservationData] = useState('');
-  const [historicalData, setHistoricalData] = useState('');
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [historicalData, setHistoricalData] = useState<HistoricalData>({ peakHours: [], avgPartySize: 0 });
+  const [newReservation, setNewReservation] = useState<Reservation>({ tableSize: 2, arrivalTime: '19:00' });
+  
   const [result, setResult] = useState<OptimizeTableArrangementsOutput | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  const handleAddReservation = () => {
+    if (newReservation.tableSize > 0 && newReservation.arrivalTime) {
+        setReservations([...reservations, newReservation]);
+        setNewReservation({ tableSize: 2, arrivalTime: '19:00' }); // Reset for next entry
+    }
+  };
+
+  const handleRemoveReservation = (index: number) => {
+    setReservations(reservations.filter((_, i) => i !== index));
+  };
+
+
   const handleOptimize = async () => {
-    if (!reservationData || !historicalData) {
+    if (reservations.length === 0 || historicalData.avgPartySize <= 0 || historicalData.peakHours.length === 0) {
       toast({
         title: 'Error',
-        description: 'Please fill in both reservation and historical data.',
+        description: 'Please provide valid reservation and historical data.',
         variant: 'destructive',
       });
       return;
@@ -40,8 +64,8 @@ export function OptimizationTool() {
     setResult(null);
     try {
       const output = await optimizeTableArrangements({
-        reservationData: reservationData,
-        historicalOccupancyData: historicalData,
+        reservationData: JSON.stringify(reservations),
+        historicalOccupancyData: JSON.stringify(historicalData),
       });
       setResult(output);
     } catch (error) {
@@ -62,29 +86,70 @@ export function OptimizationTool() {
         <CardHeader>
           <CardTitle>Input Data</CardTitle>
           <CardDescription>
-            Provide reservation and historical occupancy data in JSON format to get optimization suggestions.
+            Provide reservation and historical occupancy data to get optimization suggestions.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="reservation-data">Reservation Data</Label>
-            <Textarea
-              id="reservation-data"
-              placeholder='e.g., [{"tableSize": 4, "arrivalTime": "19:00"}, ...]'
-              value={reservationData}
-              onChange={(e) => setReservationData(e.target.value)}
-              className="min-h-[150px]"
-            />
+        <CardContent className="space-y-6">
+          <div className="space-y-4">
+            <Label className="text-base font-semibold">Upcoming Reservations</Label>
+            <div className="space-y-2">
+                {reservations.map((res, index) => (
+                    <div key={index} className="flex items-center gap-2 p-2 bg-secondary rounded-md">
+                        <p className="flex-1 text-sm">Party of {res.tableSize} at {res.arrivalTime}</p>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleRemoveReservation(index)}>
+                            <XCircle className="text-destructive" />
+                        </Button>
+                    </div>
+                ))}
+            </div>
+            <div className="flex items-end gap-2 p-2 border border-dashed rounded-md">
+                <div className="flex-1 space-y-1">
+                    <Label htmlFor="party-size" className="text-xs">Party Size</Label>
+                    <Input 
+                        id="party-size" 
+                        type="number"
+                        value={newReservation.tableSize}
+                        onChange={(e) => setNewReservation({...newReservation, tableSize: parseInt(e.target.value)})}
+                        className="h-8"
+                    />
+                </div>
+                 <div className="flex-1 space-y-1">
+                    <Label htmlFor="arrival-time" className="text-xs">Arrival Time</Label>
+                    <Input 
+                        id="arrival-time" 
+                        type="time"
+                        value={newReservation.arrivalTime}
+                        onChange={(e) => setNewReservation({...newReservation, arrivalTime: e.target.value})}
+                        className="h-8"
+                    />
+                </div>
+                <Button size="icon" className="h-8 w-8" onClick={handleAddReservation}>
+                    <PlusCircle />
+                </Button>
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="historical-data">Historical Occupancy Data</Label>
-            <Textarea
-              id="historical-data"
-              placeholder='e.g., {"peakHours": ["19:00", "20:00"], "avgPartySize": 2.5, ...}'
-              value={historicalData}
-              onChange={(e) => setHistoricalData(e.target.value)}
-              className="min-h-[150px]"
-            />
+          <div className="space-y-4">
+            <Label className="text-base font-semibold">Historical Data</Label>
+            <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                    <Label htmlFor="peak-hours">Peak Hours (comma-separated)</Label>
+                    <Input
+                    id="peak-hours"
+                    placeholder='e.g., 19:00,20:00'
+                    onChange={(e) => setHistoricalData({...historicalData, peakHours: e.target.value.split(',').map(h => h.trim())})}
+                    />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="avg-party-size">Average Party Size</Label>
+                    <Input
+                        id="avg-party-size"
+                        type="number"
+                        step="0.1"
+                        placeholder='e.g., 2.5'
+                        onChange={(e) => setHistoricalData({...historicalData, avgPartySize: parseFloat(e.target.value)})}
+                    />
+                </div>
+            </div>
           </div>
         </CardContent>
         <CardFooter>
