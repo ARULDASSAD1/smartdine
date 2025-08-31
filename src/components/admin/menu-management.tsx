@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, getDocs } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -39,30 +39,31 @@ export function MenuManagement() {
     },
   });
 
-  async function fetchMenuItems() {
-    try {
-      const querySnapshot = await getDocs(collection(db, "menuItems"));
-      const items = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as MenuItem[];
+  useEffect(() => {
+    const q = query(collection(db, "menuItems"));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const items: MenuItem[] = [];
+      querySnapshot.forEach((doc) => {
+        items.push({ id: doc.id, ...doc.data() } as MenuItem);
+      });
       setMenuItems(items);
-    } catch (error) {
+      setLoading(false);
+    }, (error) => {
       console.error("Error fetching menu items: ", error);
       toast({
         title: 'Error',
         description: 'Could not fetch menu items.',
         variant: 'destructive',
       });
-    } finally {
       setLoading(false);
-    }
-  }
+    });
 
-  useEffect(() => {
-    fetchMenuItems();
-  }, []);
+    return () => unsubscribe();
+  }, [toast]);
 
   async function onSubmit(values: z.infer<typeof menuItemSchema>) {
     try {
-      const docRef = await addDoc(collection(db, "menuItems"), {
+      await addDoc(collection(db, "menuItems"), {
         ...values,
         imageUrl: values.imageUrl || 'https://placehold.co/600x400.png'
       });
@@ -71,8 +72,6 @@ export function MenuManagement() {
         description: `"${values.name}" has been added to the menu.`,
       });
       form.reset();
-      // Refresh list
-      fetchMenuItems();
     } catch (error) {
       console.error("Error adding document: ", error);
       toast({
